@@ -1,4 +1,4 @@
-# Development Codex Box
+# Development codex-box
 
 Clone projects under /home/dev/work. Build, review, test, fix and repeat here.
 Validate as much as possible locally. Keep source and credentials inside this

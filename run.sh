@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 (( EUID != 0 )) || { echo 'Run as the bootstrap operator.' >&2; exit 1; }
-state=$HOME/.codexbox
-if [[ ! -d $state/in || ! -d $state/out ]] || ! systemctl --user is-active --quiet codexbox-checks.service; then
-    echo 'Run fedora-bootstrap setup and check codexbox-checks.service first.' >&2
+state=$HOME/.codex-box
+if [[ ! -d $state/in || ! -d $state/out ]] || ! systemctl --user is-active --quiet codex-box-checks.service; then
+    echo 'Run fedora-bootstrap setup and check codex-box-checks.service first.' >&2
     exit 1
 fi
 if ! podman container exists fedora-dev; then
