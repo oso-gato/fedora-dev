@@ -1,48 +1,84 @@
 # Fedora Dev
 
-This Fedora 44 Podman container is the development codex-box. Codex runs
-directly as the unprivileged `dev` user alongside Git, Python, Node and npm.
-It has a separate login and workspace, no host engine socket and no exposed
-ports. The old development system is on
-[superseded](https://github.com/oso-gato/fedora-dev/tree/superseded).
+Fedora Dev is a rootless Podman container on a [bootstrapped VPS](https://github.com/oso-gato/fedora-bootstrap).
+Inside it, the `dev` user runs a private rootless Podman engine and a Distrobox
+named `codex-box`. Only that inner box installs the development Codex CLI.
+The VPS has its own independent `codex-box` for administration and checks.
+Neither the VPS socket nor the host agent’s home is mounted in Dev.
 
-## Run on the VPS
+## Start
 
-Complete [fedora-bootstrap](https://github.com/oso-gato/fedora-bootstrap)
-first. As the same non-root operator, run these commands from this checkout.
-
-```sh
-./run.sh login --device-auth     # first run builds and starts the container
-./run.sh shell                   # clone projects here, then exit
-./run.sh                         # start Codex in /home/dev/work
-```
-
-Build, review, test, fix and repeat inside this box. Add project-specific
-tools to the Containerfile as needed. The home directory, including projects
-and Codex credentials, persists at `~/.codex-box/dev`. Keep it private.
-Use `podman stop fedora-dev` to stop. The next invocation starts it again.
-After changing the image recipe, stop and remove the container with
-`podman rm fedora-dev` once stopped, then rerun the launcher.
-
-## Check something only the host can see
-
-Inside the dev shell or from Codex, use one of the following.
+Use the bootstrap operator account on Fedora 44 with enforcing SELinux,
+`/dev/fuse` and 65,536 subordinate UIDs and GIDs. Install the current
+bootstrap first. The launcher copies its installed agent recipe into a
+small temporary build context. There is only one recipe to maintain.
 
 ```sh
-host-check selinux
-host-check tailscale
-host-check podman
-host-check desktop
-host-check review "Check the desktop on the VPS after the update. Confirm a terminal opens."
-host-check result ID
+./run.sh login --device-auth
+./run.sh
+./run.sh shell                 # outer Fedora Dev shell
 ```
 
-The first four wait up to 30 seconds for the host service. A custom review
-prints an ID for the host Codex session to pick up via its inbox. Include
-the exact source revision and a reachable reference for code-specific
-requests. No project files are copied to the host by this command.
+The first launch builds Fedora Dev and the inner box. It checks rootless
+Podman, a sandboxed build and the permissions of both check mounts before
+starting Codex. Inspect `podman logs fedora-dev` and run `podman exec fedora-dev
+podman info` for nesting problems. Keep SELinux enforcing. Do not give Dev
+privileged mode or the VPS socket to work around a missing feature.
 
-Exit 75 means pending. Retry `host-check result ID` with the printed ID.
-Otherwise the command returns the host output and exit status. Fix failures
-in Dev, then submit a new check. Only the request directory is writable by
-Dev. Replies are mounted read-only.
+The outer root filesystem is read-only. The launcher derives a private
+seccomp profile from the host's Podman profile, allowing `setns` and
+`sethostname` in the nested engine. Its non-root user still needs kernel
+permission in the target namespace. Dev leaves its own `/proc` paths
+unmasked so nested containers can mount a private process filesystem.
+It shares neither the VPS process namespace nor the host network.
+Use this environment only for trusted development. Run build commands in
+the isolated build runner.
+
+The mapped user owns a persistent
+home in `~/.codex-box/dev` on the VPS. It holds repositories, checkpoints,
+agent sign-in and the inner engine store. Keep this directory private.
+The host timer checks both boxes hourly, stages one update per UTC day and
+defers active sessions. The next bare interactive launch after a refresh
+resumes the last session in the same directory. Use `./run.sh resume` to
+choose another session. Use `./run.sh refresh` to request an immediate update.
+
+## Develop and validate
+
+The launcher installs [the development instructions](DEV.md) in
+`~/work/AGENTS.md`. In the outer shell, clone the target once under
+`~/work/JOB`. From the inner agent use the same
+[build tree](https://github.com/oso-gato/fedora-bootstrap/blob/main/build-tree.md)
+across iterations. Validate locally first. Example for a committed checkout
+named `desktop` that needs to know the real host’s SELinux state
+
+```sh
+host-check submit desktop 1 selinux 'Require enforcing before testing the image. Record the result in the plan.'
+```
+
+The host service runs the named check, returns its observations and starts
+a bounded `codex-box exec` turn on that exact Dev revision. This can use
+your Dev Codex allowance. The terminal can close. Keep the container running.
+See [handoff and recovery](https://github.com/oso-gato/fedora-bootstrap/blob/main/CHECKS.md)
+for synchronous probes, custom review, image identity and retry.
+
+## Replace the outer container
+
+Stop work and back up the home and any earlier container-local changes
+before migration. Stop and rename the old `fedora-dev` container, then run
+`./run.sh`. The launcher refuses earlier unlabelled containers. Keep a
+separate backup of the home before reusing it. Never run two containers
+against the same home. The inner image refresh is independent of this step.
+
+## Product charter
+
+[Functional requirements](design/REQUIREMENTS.md) ·
+[Architecture](design/ARCHITECTURE.md) ·
+[Technical requirements](design/TECHNICAL.md) ·
+[Development plan](design/PLAN.md)
+
+## Smoke test
+
+From this checkout on the VPS, run
+`podman exec -i fedora-dev bash < tests/smoke.sh` after setup.
+It checks the nested engine, executable placement, queue permissions,
+and build-tree reuse without calling a model.
