@@ -1,6 +1,6 @@
 # Fedora Dev
 
-This Fedora 44 Podman container is the development Codex Box. Codex runs
+This Fedora 44 Podman container is the development codex-box. Codex runs
 directly as the unprivileged `dev` user alongside Git, Python, Node and npm.
 It has a separate login and workspace, no host engine socket and no exposed
 ports. The old development system is on
@@ -19,7 +19,7 @@ first. As the same non-root operator, run these commands from this checkout.
 
 Build, review, test, fix and repeat inside this box. Add project-specific
 tools to the Containerfile as needed. The home directory, including projects
-and Codex credentials, persists at `~/.codexbox/dev`. Keep it private.
+and Codex credentials, persists at `~/.codex-box/dev`. Keep it private.
 Use `podman stop fedora-dev` to stop. The next invocation starts it again.
 After changing the image recipe, stop and remove the container with
 `podman rm fedora-dev` once stopped, then rerun the launcher.
