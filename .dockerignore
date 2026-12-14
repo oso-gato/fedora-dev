@@ -2,6 +2,7 @@
 !Containerfile
 !DEV.md
 !host-check
+!devpts.sh
 !containers.conf
 !storage.conf
 !shared

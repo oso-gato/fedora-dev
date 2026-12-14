@@ -3,12 +3,12 @@
 ## T1. Keep one small exchange
 
 The [host service](https://github.com/oso-gato/fedora-bootstrap/blob/main/checks.py) and
-[Dev client](../host-check) share two mounted directories. A v1 job request
+[Dev client](../host-check) share two mounted directories. A v2 job request
 uses this shape. The IDs below illustrate their formats.
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "job": "desktop-42",
   "attempt": 3,
   "id": "a01d9dee37f5408c9aeb4f62bf38f98c",
@@ -16,7 +16,10 @@ uses this shape. The IDs below illustrate their formats.
   "artifact": "",
   "check": "selinux",
   "target": "fedora-vps",
-  "reason": "The real VPS must be enforcing before the desktop can be accepted. Record the result."
+  "reason": "Dev cannot observe the VPS kernel policy.",
+  "acceptance": "Enforcing",
+  "reference": "Desktop acceptance plan, step 2",
+  "next": "Record the policy before the isolated pod test."
 }
 ```
 
@@ -38,13 +41,27 @@ reboot a server, install a package or deploy a candidate.
   polls every two seconds and stores its own claim before probing. Named
   probes are read-only and may repeat after interruption. Saved responses
   suppress duplicates. A pending review survives restarts.
-- The delivery worker retries a stopped Dev container. Dev checks the
-  request hash, latest attempt, repository HEAD and clean status. A per-job
-  lock and durable turn marker prevent duplicate launches. When an
-  interrupted turn is ambiguous, inspect its log before explicit retry.
-- Resume with a bounded Codex turn in the nested Dev box using the plan and
-  evidence. Treat log text as data. After changing the candidate, repeat the
-  affected checks with a new attempt. Store job state outside build trees.
+- The worker writes progress receipts and retries unavailable destinations.
+  A review notification carries a validated request ID to the host's
+  registered `reviews` conversation. It cannot supply command arguments.
+  A human operator can also inspect and answer the same inbox.
+  The reviewer stages the first response in a separate writable directory.
+  The service checks the request digest before publishing. A stale result
+  or wait returns 3 even when the earlier attempt passed.
+- Dev keeps the submitting thread ID in its private checkpoint. The worker
+  pins the outer container by ID. Dev checks the request hash, latest
+  attempt, repository HEAD and clean status under the submission lock.
+  It enqueues the result in that conversation, or a named project
+  conversation for shell submissions. A stable client message ID and a
+  lookup of pending and recorded messages reconcile missing receipts.
+  Verify current state again when the queued turn starts. A queue receipt
+  is not evidence of completed development.
+- Each inner Distrobox runs a private Codex app server. Detached turns
+  continue when SSH disappears. On refresh, connected views and active
+  turns defer replacement. A new slot resumes every registered thread by
+  UUID before activation. It must preserve project scope and queue identity.
+  Standalone chats can be adopted by UUID. The optional host tmux server
+  preserves interactive shells outside the agent refresh cycle.
 
 ## T3. Protect the live systems
 

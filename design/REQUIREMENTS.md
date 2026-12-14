@@ -15,9 +15,10 @@ This design uses the [dev-pair charter](https://github.com/oso-gato/dev-pair/tre
 | F5 | Keep the running systems clean | Installing tools, building, testing and cleaning up leave the deployed OS and application files of the host, Dev and both agent boxes unchanged. No project gets the host management credentials or engine socket. |
 | F6 | Reuse then retire | Ten iterations of the same build fetch unchanged source and dependencies once. Completed, cancelled, superseded and promoted builds release their temporary resources. Crashes and storage pressure do not lose edits. |
 | F7 | Deliver and verify | The owner receives the usable product, a launch or access path, check results and known limitations. Dev verifies the requested journey at the agreed destination. If deployment is outside scope, delivery ends at the agreed artifact. |
+| F8 | Resume work across devices | Each role restores its named conversations on agent refresh. SSH reconnects at the current device size. Duplicate delivery must not replay accepted work. |
 
 ## Example acceptance test
 
-For a CPU-only Omarchy desktop, Dev verifies the build and exercises browser login, actual desktop frames and keyboard input in an isolated test. If the remaining question is whether the real Fedora VPS can start the same candidate as a rootless user under enforcing SELinux, Dev requests that one check. The host probe returns the renderer, authentication outcome and compositor state. Dev records the separate browser interaction test and cleanup evidence. An HTTP 200 with a black desktop fails. Missing target access is blocked. Neither outcome is a pass.
+For a CPU-only Omarchy desktop, Dev verifies the build and exercises browser login, actual desktop frames and keyboard input in an isolated test. If the remaining question is whether the real Fedora VPS can start the same candidate as a rootless user under enforcing SELinux, Dev requests that one check. The host reports the renderer and compositor state. Authentication and browser interaction require separate observations. Dev records the separate browser interaction test and cleanup evidence. An HTTP 200 with a black desktop fails. Missing target access is blocked. Neither outcome is a pass.
 
 See [architecture](ARCHITECTURE.md), [technical requirements](TECHNICAL.md) and [delivery plan](PLAN.md).
