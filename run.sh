@@ -12,9 +12,9 @@ build() (
     context=$(mktemp -d)
     trap 'rm -rf -- "$context"' EXIT
     mkdir "$context/shared"
-    cp Containerfile DEV.md host-check containers.conf storage.conf .dockerignore "$context/"
+    cp Containerfile DEV.md host-check devpts.sh containers.conf storage.conf .dockerignore "$context/"
     cp /usr/local/bin/codex-box /usr/local/libexec/codex-box-build \
-       /usr/local/share/codex-box/{build-tree,Containerfile,install-codex.sh} "$context/shared/"
+       /usr/local/share/codex-box/{build-tree,Containerfile,install-codex.sh,sessions.py} "$context/shared/"
     podman build --force-rm -t localhost/fedora-dev "$context"
 )
 if ! podman container exists fedora-dev; then
@@ -30,7 +30,7 @@ if ! podman container exists fedora-dev; then
         -v "$state/dev:/home/dev:Z" -v "$state/in:/checks/in:Z" \
         -v "$state/out:/checks/out:ro,Z" localhost/fedora-dev
 else
-    if [[ $(podman inspect --format '{{ index .Config.Labels "io.codex-box.dev" }}' fedora-dev) != nested-v1 ]]; then
+    if [[ $(podman inspect --format '{{ index .Config.Labels "io.codex-box.dev" }}' fedora-dev) != nested-v2 ]]; then
         echo 'Back up any earlier Dev container and follow the migration notes before starting.' >&2
         exit 1
     fi
@@ -44,6 +44,7 @@ podman exec fedora-dev sh -ec '
     test "$(podman info --format "{{.Host.Security.Rootless}}")" = true
     codex-box setup
 '
+if [[ ${1:-} == terminal ]]; then shift; exec codex-box dev-terminal "$@"; fi
 tty=()
 if [[ -t 0 && -t 1 ]]; then tty=(-it); fi
 if [[ ${1:-} == shell ]]; then shift; set -- bash "$@"; else set -- codex-box "$@"; fi
