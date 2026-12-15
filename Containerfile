@@ -1,11 +1,18 @@
-FROM quay.io/fedora/fedora-toolbox:44@sha256:303f988db9b313c75e51c5440e812f93dc7e9ebe08bfd76d5641080e52bc248b
+FROM registry.fedoraproject.org/fedora-toolbox:44@sha256:18b638c6e380134d8e8cd1c756776221582e374af16caf4e3d3dde199989e242
 LABEL io.codex-box.dev="nested-v2"
+# Rootless image assembly can drop the file capabilities for ID mapping.
+# Restore only the two signed RPM entries. A package-wide restore also
+# tries to repair unrelated files omitted by minimal image builds.
 RUN dnf -y --repo=fedora --repo=updates --setopt='*.gpgcheck=True' \
         --setopt='*.skip_if_unavailable=False' --setopt=install_weak_deps=False \
-        install podman distrobox fuse-overlayfs git python3 shadow-utils util-linux-core && \
+        install podman catatonit diffutils distrobox fuse-overlayfs git libcap python3 shadow-utils util-linux-core && \
     dnf clean all && groupadd -g 1000 dev && useradd -m -d /home/dev -u 1000 -g dev dev && \
-    rpm --setcaps shadow-utils && getcap /usr/bin/newuidmap | grep -q cap_setuid && \
-    getcap /usr/bin/newgidmap | grep -q cap_setgid && \
+    caps=$(rpm -q --queryformat '[%{FILENAMES} %{FILECAPS}\n]' shadow-utils) && \
+    for id in uid gid; do \
+        helper=/usr/bin/new${id}map; cap=cap_set${id}=ep; \
+        printf '%s\n' "$caps" | grep -Fx "$helper $cap" >/dev/null && \
+        setcap "$cap" "$helper" && test "$(getcap "$helper")" = "$helper $cap" || exit 1; \
+    done && \
     printf 'dev:1:999\ndev:1001:64536\n' > /etc/subuid && cp /etc/subuid /etc/subgid && \
     mkdir -p /run/user/1000 /checks/in /checks/out && ! command -v codex
 COPY --chmod=0644 containers.conf /etc/containers/containers.conf.d/dev.conf
@@ -17,4 +24,7 @@ COPY --chmod=0755 shared/build-tree /usr/local/share/codex-box/
 USER dev
 ENV HOME=/home/dev USER=dev SHELL=/bin/bash XDG_RUNTIME_DIR=/run/user/1000 CODEX_BOX_ROLE=dev
 WORKDIR /home/dev
+# Fedora's container_engine_t domain needs an entrypoint in the image.
+# Podman's --init mounts a binary from the host at /run/podman-init.
+ENTRYPOINT ["/usr/libexec/catatonit/catatonit", "--"]
 CMD ["sleep", "infinity"]

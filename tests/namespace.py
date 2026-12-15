@@ -43,3 +43,28 @@ mount --bind /etc/hosts /dev/ptmx
         del expected[1]
     assert lines == [line[6:] for line in expected], lines
 print("PASS nested seccomp scope and PTY bind selection")
+
+# Exercise the actual build step with no capability tools on PATH.
+recipe = (source / "Containerfile").read_text()
+step = recipe[recipe.index("caps=$(rpm"):recipe.index("    done &&")] + "done\n"
+mock_helpers = r"""
+rpm() { test "$1" = -q && test "$4" = shadow-utils && printf '%s\n' "$RPM_CAPS"; }
+setcap() { echo "$*"; recorded=$1; }
+getcap() { if test "$RETAIN" = yes; then echo "$1 $recorded"; fi; }
+"""
+with tempfile.TemporaryDirectory() as directory:
+    Path(directory, "grep").symlink_to("/usr/bin/grep")
+    uid = "/usr/bin/newuidmap cap_setuid=ep"
+    gid = "/usr/bin/newgidmap cap_setgid=ep"
+    spec = uid + "\n" + gid + "\n/usr/bin/unrelated cap_chown=ep"
+    for caps, retain, success in ((spec, "yes", True), (uid, "yes", False),
+                                  (spec.replace("setuid", "chown"), "yes", False),
+                                  (spec, "no", False)):
+        result = subprocess.run(["/bin/sh", "-ec", mock_helpers + step], text=True,
+                                env=dict(PATH=directory, RPM_CAPS=caps, RETAIN=retain),
+                                capture_output=True)
+        assert (result.returncode == 0) == success, result
+        if success:
+            assert result.stdout.splitlines() == ["cap_setuid=ep /usr/bin/newuidmap",
+                                                  "cap_setgid=ep /usr/bin/newgidmap"]
+print("PASS exact RPM capability metadata and read-back for both mapping helpers")

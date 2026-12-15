@@ -5,11 +5,16 @@ test "$(id -u)" = 1000
 test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
 if command -v codex; then echo 'Codex leaked into the Dev base' >&2; exit 1; fi
 test ! -S /run/podman/podman.sock
+for path in /tmp /var/tmp; do test -w "$path"; test -k "$path"; done
 read -r slot _ < "$HOME/.codex-box/current"
 case $slot in codex-box|codex-box-next) ;; *) exit 1 ;; esac
 timeout 180 codex-box --version </dev/null
 # shellcheck disable=SC2016 # Expand inside Distrobox.
 distrobox enter --no-tty "$slot" -- bash -ec '
+    test -s /run/codex-box-dev.md
+    test ! -w /run/codex-box-dev.md
+    test -w /tmp
+    test -k /tmp
     test -w /checks/in
     test -r /checks/out
     test ! -w /checks/out

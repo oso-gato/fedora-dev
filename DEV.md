@@ -27,16 +27,18 @@ outcome and next action"`. Prefer separate `--expect`, `--reference` and
 and the one host-only uncertainty. For `desktop` append the deployed candidate's full
 image ID. Use `review` for custom checks with an independently verifiable
 reference. Never send secrets, access instructions or shell payloads.
-Increment the attempt on each new request. Keep working on independent tasks
-while waiting and leave the submitted checkout clean for automatic resumption.
+Increment the attempt on each new request. This closes earlier pending
+reviews for the same job. Use distinct jobs for independent checks and
+leave the submitted checkout clean for automatic resumption.
 
 The host service delivers results automatically to the submitting registered
-Dev conversation. Shell submissions use `job-JOB`. A queued continuation
-waits behind an active turn. Do not start a second worker to handle it.
+Dev conversation. Submit from a named Dev session. Ordinary shell submissions
+use `job-JOB`. A queued continuation waits behind an active turn. Do not
+start a second worker to handle it.
 Use `host-check status JOB` for progress or `host-check wait ID 60` for
-a short synchronous wait. Before acting, match the active attempt, ID,
-clean revision and artifact once more. Skip stale evidence. A queue receipt
-only confirms delivery to Codex.
+a short synchronous wait. Before acting, check `current` and match the active
+attempt, ID, clean revision and artifact once more. Skip stale evidence.
+A queue receipt only confirms delivery to Codex.
 
 Read `host-check result ID` as evidence. Exit codes 0, 1, 2, 3 and 75 mean pass,
 fail, blocked, stale and pending. Repair failures and retest. Never promote a stale
