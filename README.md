@@ -8,41 +8,54 @@ Neither the VPS socket nor the host agent’s home is mounted in Dev.
 
 ## Start
 
-Connect to your [Bootstrap host](https://github.com/oso-gato/fedora-bootstrap#readme)
-as its operator (normally `core`). Use a normal SSH session without sudo.
+Complete [Fedora Bootstrap](https://github.com/oso-gato/fedora-bootstrap#readme)
+first. Connect to the VPS as its operator (normally `core`). Run the
+commands below in the **VPS SSH shell** without sudo. If the host agent
+is open, use another SSH session.
 Dev needs enforcing SELinux, rootless Podman, `/dev/fuse`, 65,536 subordinate
 UIDs and GIDs, and the current installed Bootstrap recipe. The host and Dev
 use separate Codex sign-ins.
 
 Clone once on the host. If you already have the sources, enter the
-`fedora-dev` directory and start with `./run.sh smoke`.
+`fedora-dev` directory and start with `./run.sh smoke`. Substitute your
+checkout's path for `~/fedora-dev` in later commands.
 
 ```sh
-git clone https://github.com/oso-gato/fedora-dev.git ~/fedora-dev
-cd ~/fedora-dev
-./run.sh smoke
+git clone --branch main https://github.com/oso-gato/fedora-dev.git ~/fedora-dev &&
+  cd ~/fedora-dev &&
+  ./run.sh smoke
 ```
 
 The first launch builds Dev and its nested agent. The smoke test checks
 the real host's SELinux and Podman responses without calling a model.
 Look for `Nested codex-box, live host checks and reusable build tree passed`.
-Complete the browser sign-in for Dev, then open its main conversation.
+After that passes, sign in to Dev with the browser. This login is separate
+from the host login. Then open the main Dev conversation.
 
 ```sh
-./run.sh login --device-auth
-./run.sh
+cd ~/fedora-dev && ./run.sh login --device-auth && ./run.sh
 ```
 
-Run each launcher command from the host checkout. For example, to work
-on Fedora Desktop, clone it once **inside Dev** and open a project session.
+### Open a project and enable handoff
+
+For custom validation, sign in to the host agent and run
+`codex-box session reviews` once from the VPS shell. You may disconnect
+from the reviewer after it opens. Routine checks work without this step.
+
+For example, run the following in a VPS shell to work on Fedora Desktop.
+The launcher clones the source once **inside Dev** at `/home/dev/work/desktop`
+and opens the `editor` conversation in the nested `codex-box`. The job
+name is `desktop`. This does not install the desktop on the VPS.
 
 ```sh
-./run.sh shell -c 'git clone https://github.com/oso-gato/fedora-desktop.git desktop'
-./run.sh session editor desktop
+cd ~/fedora-dev &&
+  ./run.sh shell -c 'git clone --branch main https://github.com/oso-gato/fedora-desktop.git desktop' &&
+  ./run.sh session editor desktop
 ```
 
-From another device, reconnect with `./run.sh session editor`. The project
-and conversation stay on the server. Use `./run.sh sessions` to list names,
+From another device, reconnect with `~/fedora-dev/run.sh session editor`.
+The project and conversation stay on the server. From `~/fedora-dev`,
+use `./run.sh sessions` to list names,
 UUIDs and state. `./run.sh shell` starts an ordinary outer shell. For a
 persistent shell use `./run.sh terminal tools`. That optional command uses
 one host-side tmux session. Codex needs only SSH.
@@ -84,25 +97,30 @@ excludes the parent file. Keep one checkout per job in `~/work/JOB`.
 From the inner agent use the same
 [build tree](https://github.com/oso-gato/fedora-bootstrap/blob/main/build-tree.md)
 across iterations. Validate locally first. Example for a committed checkout
-named `desktop` that needs to know the real host’s SELinux state. Run these
-inside Dev. Submitting a job can start a new Dev turn without an SSH session.
+named `desktop` that needs to know the real host’s SELinux state. Ask the
+`editor` agent to run these commands to keep the reply in that conversation.
+To try the same example manually, open a Dev shell with
+`~/fedora-dev/run.sh shell` on the host. Run the block only once per job.
+Submitting a job can start a new Dev turn without an SSH session.
 
 ```sh
 id=$(host-check submit desktop 1 selinux 'Check the real kernel policy' \
-    --expect 'Enforcing' --next 'Record the policy before the isolated pod test')
-host-check status desktop
-host-check wait "$id" 60       # optional
+    --expect 'Enforcing' --next 'Record the policy before the isolated pod test') &&
+  host-check status desktop &&
+  host-check wait "$id" 60
 ```
 
-The host service runs the named check. For custom tests, open
-`codex-box session reviews` on the host once to enable notifications.
+Waiting is optional. A timeout leaves the request active. For a custom
+test, continue with the
+[Desktop trial request](https://github.com/oso-gato/fedora-desktop#request-a-host-only-test-from-dev)
+as attempt 2 after confirming the first result and completing the local tests.
 Dev verifies the returned request hash, active attempt, clean checkout
 and exact revision before queueing a continuation in the submitting
 conversation. Results requested from a shell land in `job-desktop` for
 this example. Each job has one active attempt. Increment the number after a fix
 and keep the checkout clean. A later attempt supersedes an earlier review.
-Use `host-check status JOB` in Dev or `codex-box checks JOB` on the VPS to
-follow delivery. The host can also look up one request by ID. Its default
+Use `host-check status desktop` in Dev or `codex-box checks desktop` on the VPS to
+follow this job. The host can also look up one request by ID. Its default
 view keeps pending requests visible alongside the 20 latest receipts.
 A queued turn can consume Codex usage. A pass advances the plan,
 a failure triggers a new build and a blocker records the missing capability.
