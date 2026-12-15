@@ -17,6 +17,7 @@ inbox, outbox = Path("/checks/in"), Path("/checks/out")
 jobs = Path.home() / ".codex-box/jobs"
 work = Path.home() / "work"
 checks = ("selinux", "tailscale", "podman", "desktop", "review")
+thread_id = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 usage = """Usage: host-check selinux|tailscale|podman|desktop | review "description"
        host-check submit JOB ATTEMPT CHECK REASON [DESKTOP_IMAGE_ID]
                          [--expect TEXT] [--reference TEXT] [--next TEXT]
@@ -39,10 +40,14 @@ def save(path, data):
 def revision(project):
     if project.resolve() != project or not (project / ".git").is_dir():
         sys.exit("Need a dedicated Git checkout in ~/work/JOB")
+    # A caller can be inside another Git operation. Never use its repository
+    # or index instead of the actual checkout that will receive this result.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     git = ["git", "-C", project, "-c", "core.fsmonitor=false", "--no-optional-locks"]
-    if subprocess.check_output(git + ["status", "--porcelain"]):
+    if subprocess.check_output(git + ["status", "--porcelain", "--untracked-files=normal",
+                                      "--ignore-submodules=none"], env=env):
         sys.exit("Commit the candidate changes first")
-    return subprocess.check_output(git + ["rev-parse", "--verify", "HEAD"]).decode().strip()
+    return subprocess.check_output(git + ["rev-parse", "--verify", "HEAD^{commit}"], env=env).decode().strip()
 
 
 def checkout_matches(q):
@@ -59,11 +64,19 @@ def origin(job):
     if tid:
         for saved in (jobs.parent / "sessions").glob("*.json"):
             record = json.loads(saved.read_bytes())
-            if record["id"] == tid:
+            if record["id"] == tid and thread_id.fullmatch(tid):
                 if record["job"] not in ("", job):
                     sys.exit("The active session belongs to a different project")
                 return tid
+        sys.exit("Unregistered Codex conversation. Submit from a named Dev session or an ordinary shell.")
     return "-"
+
+
+def payload(q):
+    raw = json.dumps(q, ensure_ascii=False).encode()
+    if len(raw) > 8192:
+        sys.exit("Shorten the description")
+    return raw
 
 
 def submit(check, reason="", job="", attempt="0", image="", expect="", reference="", next_step=""):
@@ -82,23 +95,24 @@ def submit(check, reason="", job="", attempt="0", image="", expect="", reference
         sys.exit("Keep each handoff field within 1024 characters")
     q = dict(v=2, id=uid, job=job, attempt=int(attempt), check=check, target="fedora-vps",
              acceptance=expect, reference=reference, next=next_step,
-             reason=reason, commit=revision(work / job) if job else "", artifact=image)
-    raw = json.dumps(q, ensure_ascii=False).encode()
-    if len(raw) > 8192:
-        sys.exit("Shorten the description")
+             reason=reason, commit="", artifact=image)
     if job:
         with (folder / "submit.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             active = folder / "active"
             if active.exists() and json.loads(active.read_bytes())["attempt"] >= q["attempt"]:
                 sys.exit("Increment the attempt number")
+            # Delivery can hold the lease while reconnecting. Snapshot the
+            # checkout only after that wait, immediately before publication.
+            q["commit"] = revision(work / job)
+            raw = payload(q)
             save(folder / (uid + ".origin"), origin(job).encode())
             save(folder / (uid + ".request"), raw)
             save(active, raw)
             save(inbox / uid, raw)
         print(uid)
         return
-    save(inbox / uid, raw)
+    save(inbox / uid, payload(q))
     print(f"host-check result {uid}", file=sys.stderr, flush=True)
     if check != "review":
         for _ in range(60):
@@ -115,19 +129,48 @@ def status(job=None):
     for path in paths:
         if not path.is_file():
             sys.exit("No active request")
-        q = json.loads(path.read_bytes())
+        with path.open("rb") as stream:
+            raw = stream.read()
+            submitted = int(os.fstat(stream.fileno()).st_mtime)
+        q = json.loads(raw)
         uid = q["id"]
         stage = outbox / (uid + ".state")
         answer = outbox / uid
         marker = path.parent / (uid + ".turn")
         info = json.loads(stage.read_bytes()) if stage.exists() else {"phase": "submitted"}
-        reply = json.loads(answer.read_bytes()) if answer.exists() else {}
+        info.pop("reviewer", None)
+        reply = {}
+        if answer.exists():
+            reply = json.loads(answer.read_bytes())
+            verify(reply, raw)
         continuation = marker.read_text() if marker.exists() else "waiting"
         info.update(id=uid, job=q["job"], attempt=q["attempt"], check=q["check"], commit=q["commit"],
-                    submitted=int(path.stat().st_mtime), finished=reply.get("finished"),
+                    artifact=q["artifact"], current=checkout_matches(q) and path.read_bytes() == raw,
+                    submitted=submitted, finished=reply.get("finished"),
                     outcome=reply.get("status", "pending"), continuation=continuation,
                     queued=int(marker.stat().st_mtime) if continuation.startswith("queued ") else None)
         print(json.dumps(info))
+
+
+def verify(reply, raw):
+    if (reply.get("sha256") != hashlib.sha256(raw).hexdigest()
+            or reply.get("request") != json.loads(raw)
+            or reply.get("status") not in ("pass", "fail", "blocked")):
+        sys.exit("Mismatched reply. Check the original request.")
+
+
+def accepted(receipt, uid, job, tid):
+    ack = re.fullmatch(r"queued (" + thread_id.pattern + ") result-" + uid, receipt)
+    if not ack:
+        return False
+    if tid != "-":
+        return ack[1] == tid
+    # A shell submission creates job-JOB during delivery.
+    try:
+        record = json.loads((jobs.parent / "sessions" / f"job-{job}.json").read_bytes())
+    except (OSError, ValueError):
+        return False
+    return isinstance(record, dict) and record.get("job") == job and record.get("id") == ack[1]
 
 
 def result(uid, action="result"):
@@ -171,8 +214,7 @@ def result(uid, action="result"):
     with (folder / "submit.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         raw = original.read_bytes() if original.exists() else active.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != reply["sha256"] or json.loads(raw) != q:
-            sys.exit("Mismatched reply. Check the original request.")
+        verify(reply, raw)
         current = raw == active.read_bytes()
         if action == "result":
             current = current and checkout_matches(q)
@@ -216,8 +258,9 @@ def result(uid, action="result"):
             save(marker, b"retry-delivery")
             return 75
         receipt = p.stdout.strip().splitlines()[-1:] or [""]
-        if p.returncode or not re.fullmatch(r"queued [a-f0-9-]{36} result-" + uid, receipt[0]):
-            save(folder / (uid + ".log"), p.stderr.encode()[-65536:])
+        if p.returncode or not accepted(receipt[0], uid, q["job"], tid):
+            diagnostic = p.stderr or "Missing or mismatched Dev conversation receipt."
+            save(folder / (uid + ".log"), diagnostic.encode()[-65536:])
             save(marker, b"retry-delivery")
             return 75
         save(marker, receipt[0].encode())

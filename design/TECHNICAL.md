@@ -60,6 +60,8 @@ reboot a server, install a package or deploy a candidate.
   continue when SSH disappears. On refresh, connected views and active
   turns defer replacement. A new slot resumes every registered thread by
   UUID before activation. It must preserve project scope and queue identity.
+  The two boot services use the last verified slots. A missing project
+  must be reported without blocking recovery of unrelated conversations.
   Standalone chats can be adopted by UUID. The optional host tmux server
   preserves interactive shells outside the agent refresh cycle.
 
@@ -89,6 +91,8 @@ then explicitly retire that job in each participating role.
 
 Run collection on setup, hourly while available and at job boundaries. Allow
 24 hours idle, seven days absolute age, 10 GiB per role and a 10% free block
-and inode reserve. The worker checks aggregate use every two seconds. A hard
-ceiling needs backing filesystem quotas. Podman layers, durable project data
-and evidence need separate capacity planning.
+and inode reserve. The worker measures aggregate use every two seconds and
+at command exit. At the limit it stops the command and collects idle trees.
+Writes can briefly overshoot between checks. Bootstrap configures no
+filesystem quota. Podman layers, durable project data and evidence need
+separate capacity planning.
