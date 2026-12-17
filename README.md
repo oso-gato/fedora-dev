@@ -16,6 +16,13 @@ Dev needs enforcing SELinux, rootless Podman, `/dev/fuse`, 65,536 subordinate
 UIDs and GIDs, and the current installed Bootstrap recipe. The host and Dev
 use separate Codex sign-ins.
 
+On [Fedora CoreOS](https://github.com/oso-gato/fedora-bootstrap#install-fedora-coreos),
+wait for `sudo systemctl start codex-firstboot.service` to succeed.
+Run `systemctl --user is-active codex-box-checks.service` as `core`.
+The launcher uses Bootstrap's rootless tools image for JSON processing.
+Keep the host deployment unchanged. Dev still has its own engine, Python
+and Distrobox inside the outer container.
+
 Clone once on the host. If you already have the sources, enter the
 `fedora-dev` directory and start with `./run.sh smoke`. Substitute your
 checkout's path for `~/fedora-dev` in later commands.
