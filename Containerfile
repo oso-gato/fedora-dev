@@ -1,4 +1,5 @@
-FROM registry.fedoraproject.org/fedora-toolbox:44@sha256:18b638c6e380134d8e8cd1c756776221582e374af16caf4e3d3dde199989e242
+# Fedora Toolbox 44, pinned by multi-architecture digest.
+FROM registry.fedoraproject.org/fedora-toolbox@sha256:d86c2780f71697df03c8e0ebeca1b2e119fbe2e3748042ec1af1fb94bf0a234b
 LABEL io.codex-box.dev="nested-v2"
 # Rootless image assembly can drop the file capabilities for ID mapping.
 # Restore only the two signed RPM entries. A package-wide restore also

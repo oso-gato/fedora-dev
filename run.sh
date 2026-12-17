@@ -3,6 +3,10 @@ set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 fail() { echo "$1" >&2; exit 1; }
 (( EUID != 0 )) || fail 'Run as the bootstrap operator.'
+# CoreOS supplies these JSON helpers in a rootless tools image.
+if [[ -x /usr/local/libexec/codex-coreos/python3 ]]; then
+    export PATH="/usr/local/libexec/codex-coreos:$PATH"
+fi
 state=$HOME/.codex-box
 unit=$HOME/.config/systemd/user/fedora-dev-restore.service
 upgrade=false
